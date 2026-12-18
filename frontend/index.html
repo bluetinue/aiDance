@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI 舞蹈学习评估系统 · Demo</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header>
+    <h1>AI 舞蹈学习评估系统 <span class="badge">Demo</span></h1>
+    <p>老师录示范 → 学员实时比对 → 四维评价报告</p>
+  </header>
+
+  <nav class="tabs">
+    <button data-tab="record" class="active">1 老师录示范</button>
+    <button data-tab="practice">2 实时比对</button>
+    <button data-tab="report">3 评价报告</button>
+    <button data-tab="deep">4 3D 精评</button>
+  </nav>
+
+  <main>
+    <!-- ① 老师录示范 -->
+    <section id="tab-record" class="tab active">
+      <div class="panel">
+        <input id="tpl-name" placeholder="示范名称，如：少儿拉丁舞 · 恰恰基础">
+        <button id="btn-record-start" class="primary">开始录制</button>
+        <button id="btn-record-stop" disabled>结束并保存</button>
+        <label class="upload-label">或上传视频文件
+          <input type="file" id="video-file" accept="video/*" hidden>
+        </label>
+        <span id="record-status" class="status"></span>
+      </div>
+      <div class="stage mirror">
+        <video id="record-video" autoplay muted playsinline></video>
+        <canvas id="record-canvas" width="640" height="480"></canvas>
+        <div id="record-countdown" class="countdown" hidden></div>
+      </div>
+      <p class="tip">提示：请保证光线充足、全身入镜；倒计时 3 秒后开始记录动作。</p>
+    </section>
+
+    <!-- ② 实时比对 -->
+    <section id="tab-practice" class="tab">
+      <div class="panel">
+        <select id="tpl-select"><option value="">-- 选择示范模板 --</option></select>
+        <button id="btn-practice-start" class="primary">开始练习</button>
+        <button id="btn-practice-stop" disabled>结束练习并生成报告</button>
+        <label class="upload-label">或上传练习视频
+          <input type="file" id="practice-video-file" accept="video/*" hidden>
+        </label>
+        <label class="ghost-toggle"><input type="checkbox" id="show-ghost" checked> 叠加示范骨架</label>
+        <span id="practice-status" class="status"></span>
+      </div>
+      <div class="compare">
+        <div class="side">
+          <h3>示范动作</h3>
+          <canvas id="teacher-canvas" width="480" height="360"></canvas>
+        </div>
+        <div class="side">
+          <h3>我的动作</h3>
+          <div class="stage small mirror">
+            <video id="practice-video" autoplay muted playsinline></video>
+            <canvas id="practice-canvas" width="480" height="360"></canvas>
+            <div id="practice-gate" class="practice-gate hidden">
+              <div id="gate-count" class="gate-count"></div>
+              <div class="gate-parts">
+                <span class="gate-part" id="gate-head">头部</span>
+                <span class="gate-part" id="gate-hands">双手</span>
+                <span class="gate-part" id="gate-legs">双脚</span>
+              </div>
+            </div>
+            <div id="practice-lost" class="practice-lost hidden">请回到画面，保持全身入镜</div>
+          </div>
+        </div>
+      </div>
+      <div class="scorebar">
+        <div class="score-box"><div id="live-score">--</div><label>实时相似度</label></div>
+        <div id="live-hint" class="hint"></div>
+        <div class="skel-legend">
+          <i class="skel-dot ok"></i>做到位
+          <i class="skel-dot warn"></i>有偏差
+          <i class="skel-dot bad"></i>明显偏离
+          <i class="skel-line"></i>示范位置
+        </div>
+        <div id="practice-timer" class="timer"></div>
+      </div>
+    </section>
+
+    <!-- ④ 3D 精评 -->
+    <section id="tab-deep" class="tab">
+      <div class="panel">
+        <input id="deep-name" placeholder="报告名称，如：少儿拉丁舞 · 恰恰基础">
+        <label class="upload-label">选择示范视频
+          <input type="file" id="deep-teacher" accept="video/*" hidden>
+        </label>
+        <span id="deep-teacher-name" class="status">未选择</span>
+        <label class="upload-label">选择学员视频
+          <input type="file" id="deep-student" accept="video/*" hidden>
+        </label>
+        <span id="deep-student-name" class="status">未选择</span>
+        <button id="btn-deep-run" class="primary">开始 3D 精评</button>
+        <span id="deep-status" class="status"></span>
+      </div>
+      <div class="deep-note">
+        <p>固定机位、正面全身入镜，两段视频尽量同机位拍摄。处理在本机后端完成（RTMPose-x + MotionBERT），1 分钟视频约需 2 分钟。</p>
+        <p id="deep-engine" class="status"></p>
+      </div>
+    </section>
+
+    <!-- ③ 评价报告 -->
+    <section id="tab-report" class="tab">
+      <div class="panel">
+        <select id="report-select"><option value="">-- 选择报告 --</option></select>
+        <button id="btn-refresh-reports">刷新</button>
+        <button id="btn-seed" class="primary">生成演示数据（无需摄像头）</button>
+      </div>
+      <div id="report-empty" class="empty">暂无报告：请先完成一次练习，或点击「生成演示数据」</div>
+      <div id="report-content" hidden>
+        <div class="report-head">
+          <div class="trophy">🏆</div>
+          <div><div id="report-score">--</div><div id="report-grade" class="grade"></div></div>
+          <div id="report-meta" class="meta"></div>
+        </div>
+
+        <!-- 视频对比：整行铺满，不挤在右栏 -->
+        <div id="compare-block" class="compare-section" hidden>
+          <div class="compare-head">
+            <h3>视频对比</h3>
+            <span class="hint">以示范为基准同步播放 · 点击时间轴标记可定位到具体问题 · 骨架绿=到位 黄=偏差 红=偏离，白虚线=示范位置</span>
+          </div>
+          <div class="compare">
+            <div class="compare-item">
+              <span class="compare-label">示范</span>
+              <video id="cmp-teacher" playsinline preload="metadata" muted></video>
+            </div>
+            <div class="compare-item">
+              <span class="compare-label">我的</span>
+              <video id="cmp-student" playsinline preload="metadata" muted></video>
+              <canvas id="cmp-overlay" class="cmp-overlay" hidden></canvas>
+            </div>
+          </div>
+          <div class="cmp-timeline">
+            <div id="cmp-markers" class="cmp-markers"></div>
+            <input id="cmp-seek" type="range" min="0" max="1000" value="0" step="1">
+          </div>
+          <div class="compare-controls">
+            <button id="cmp-play" class="primary">播放</button>
+            <span id="cmp-time" class="status">0.0 / 0.0s</span>
+            <label class="cmp-sound"><input type="checkbox" id="cmp-sound"> 示范声音</label>
+            <span class="cmp-legend">
+              <i class="dot sev1"></i>轻偏差
+              <i class="dot sev2"></i>明显偏差
+              <i class="dot sev3"></i>严重偏差
+            </span>
+          </div>
+        </div>
+
+        <div class="report-body">
+          <div class="radar-wrap"><h3>四维评分</h3><canvas id="radar"></canvas></div>
+          <div class="report-detail">
+            <h3>维度明细</h3>
+            <ul id="dim-list" class="dims"></ul>
+            <div id="part-block" hidden>
+              <h3>部位得分</h3>
+              <ul id="part-list" class="dims"></ul>
+            </div>
+            <div id="joint-block" hidden>
+              <h3>关节误差 <span class="hint">与示范的平均角度差，越小越好</span></h3>
+              <div id="joint-list" class="joints"></div>
+            </div>
+            <div id="corrections-block" hidden>
+              <h3>动作纠错（3D 精评）<span id="correction-summary" class="hint"></span></h3>
+              <p class="hint corr-tip">按时间顺序排列 · 点击任一条目可让上方视频跳到该时间点</p>
+              <ul id="correction-list" class="corrections"></ul>
+            </div>
+            <h3>改进建议</h3>
+            <ul id="suggest-list" class="suggests"></ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

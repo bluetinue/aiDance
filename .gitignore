@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# 环境配置（只提交 .env.example）
+.env
+.env.*
+!.env.example
+
+# 模型权重（体积超过 GitHub 上限，用 scripts/fetch_models.py 下载）
+*.onnx
+backend/models/
+
+# 运行时数据（视频、模板、报告、数据库）
+data/
+*.db
+*.sqlite3
+
+# 内部业务资料
+舞蹈伴学业务文档.md
+*.png
+!frontend/**/*.png
+!backend/app/static/**/*.png
+
+# IDE / 系统
+.DS_Store
+.idea/
+.vscode/
+.screenshots/
+.trae-html-share-packages/
