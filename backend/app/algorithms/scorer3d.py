@@ -7,8 +7,8 @@
 """
 import numpy as np
 
-from dtw import dtw_alignment
-from pose3d.joints import ANGLE_DEFS, PART_WEIGHTS, ROOT, THORAX, angle_names
+from app.algorithms.dtw import dtw_alignment
+from app.algorithms.pose3d.joints import ANGLE_DEFS, PART_WEIGHTS, ROOT, THORAX, angle_names
 
 W_TECHNIQUE, W_RHYTHM, W_ART, W_COMPLETION = 0.45, 0.25, 0.20, 0.10
 
