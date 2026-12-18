@@ -1,6 +1,2 @@
-# 3D 精评链路依赖（在 requirements.txt 之外单独安装）
-rtmlib>=0.0.14
-onnxruntime>=1.20
-opencv-python>=4.10
-python-multipart>=0.0.9
-numpy>=1.26
+# 3D 精评链路（SCORING_ENGINE=3d）与 2D 共用依赖，额外只需 MotionBERT 权重：python -m scripts.fetch_models
+-r requirements.txt

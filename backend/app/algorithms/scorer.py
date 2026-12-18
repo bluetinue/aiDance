@@ -10,8 +10,8 @@
 """
 import numpy as np
 
-from dtw import dtw_alignment
-from pose_utils import (
+from app.algorithms.dtw import dtw_alignment
+from app.algorithms.pose_utils import (
     JOINTS,
     LEFT_ANKLE,
     LEFT_WRIST,

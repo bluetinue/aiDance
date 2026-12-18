@@ -5,7 +5,9 @@ import shutil
 import time
 import uuid
 
-BASE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data")
+from app.config.config import settings
+
+BASE_DIR = str(settings.DATA_DIR)
 TEMPLATE_DIR = os.path.join(BASE_DIR, "templates")
 REPORT_DIR = os.path.join(BASE_DIR, "reports")
 VIDEO_DIR = os.path.join(BASE_DIR, "videos")

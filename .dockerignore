@@ -1,0 +1,17 @@
+.git
+**/__pycache__
+**/.venv
+**/.env
+**/.env.*
+!backend/.env.example
+data/
+backend/models/
+*.onnx
+*.db
+*.ipynb
+*.png
+!frontend/**/*.png
+舞蹈伴学业务文档.md
+.screenshots/
+.trae-html-share-packages/
+.DS_Store

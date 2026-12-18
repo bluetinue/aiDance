@@ -9,8 +9,8 @@ import time
 
 import numpy as np
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MODEL_DIR = os.path.join(BASE_DIR, "models")
+BACKEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+MODEL_DIR = os.environ.get("DANCE_MODEL_DIR") or os.path.join(BACKEND_DIR, "models")
 MOTIONBERT_PATH = os.path.join(MODEL_DIR, "motionbert_3d_243.onnx")
 
 _lock = threading.Lock()

@@ -1,3 +1,14 @@
-fastapi>=0.110
+fastapi>=0.111,<1.0
 uvicorn[standard]>=0.29
+python-multipart>=0.0.9
+pydantic>=2.7,<3.0
+pydantic-settings>=2.3
+SQLAlchemy>=2.0.30,<2.1
+alembic>=1.13
+PyMySQL>=1.1
+PyJWT>=2.8
+bcrypt>=4.1
 numpy>=1.26
+opencv-python>=4.10
+onnxruntime>=1.20
+rtmlib>=0.0.14

@@ -12,7 +12,7 @@ import time
 import cv2
 import numpy as np
 
-from pose3d.models import Pose2DEngine
+from app.algorithms.pose3d.models import Pose2DEngine
 
 # COCO-17 → MediaPipe-33 索引映射。
 # 只映射评分与画骨架真正会用到的点，其余点保持 visibility=0，

@@ -39,6 +39,29 @@ JOINTS = [
 ]
 
 
+# 左右镜像时 MediaPipe 33 点的索引对换表
+_MIRROR_PAIRS = [(1, 4), (2, 5), (3, 6), (7, 8), (9, 10), (11, 12), (13, 14), (15, 16), (17, 18),
+                 (19, 20), (21, 22), (23, 24), (25, 26), (27, 28), (29, 30), (31, 32)]
+MIRROR_INDEX = np.arange(33)
+for _a, _b in _MIRROR_PAIRS:
+    MIRROR_INDEX[_a], MIRROR_INDEX[_b] = _b, _a
+
+
+def mirror_landmarks(lm: np.ndarray) -> np.ndarray:
+    """
+    水平镜像关键点：x 取 1-x，并对换左右关键点。
+
+    Args:
+        lm: (33, 4) 图像归一化坐标关键点
+
+    Returns:
+        镜像后的 (33, 4) 数组（新对象）
+    """
+    out = np.asarray(lm, dtype=np.float64)[MIRROR_INDEX].copy()
+    out[:, 0] = 1.0 - out[:, 0]
+    return out
+
+
 def landmarks_to_array(landmarks):
     """将前端上传的关键点列表转为 (33, 4) numpy 数组。
 

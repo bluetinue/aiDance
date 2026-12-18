@@ -11,9 +11,9 @@ import sys
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BACKEND_DIR)
 
-import scorer3d  # noqa: E402
-import storage  # noqa: E402
-from pose3d import analyze_video, engine_status  # noqa: E402
+from app.algorithms import scorer3d  # noqa: E402
+from app.algorithms.pose3d import analyze_video, engine_status  # noqa: E402
+from app.storage import legacy_store as storage  # noqa: E402
 
 
 def main():
