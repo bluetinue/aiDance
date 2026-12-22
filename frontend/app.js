@@ -119,9 +119,11 @@ function drawSkeleton(canvas, lm, color = "#7cffb2", levels = null, clear = true
   if (clear) ctx.clearRect(0, 0, canvas.width, canvas.height);
   if (!lm) return;
   const pt = (p) => Array.isArray(p) ? p : [p.x, p.y];
+  const visible = (p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1]) && p[0] >= 0 && p[1] >= 0;
   ctx.lineCap = "round";
   for (const [a, b] of CONNECTIONS) {
     const pa = pt(lm[a]), pb = pt(lm[b]);
+    if (!visible(pa) || !visible(pb)) continue;
     const li = Array.isArray(levels) && levels.length === 8 ? limbIndex(a, b) : undefined;
     ctx.strokeStyle = li === undefined ? (levels ? NEUTRAL_BONE : color) : LEVEL_COLORS[levels[li]];
     ctx.lineWidth = li === undefined ? 2.5 : 5;
@@ -132,9 +134,10 @@ function drawSkeleton(canvas, lm, color = "#7cffb2", levels = null, clear = true
   }
   ctx.fillStyle = "#ffd700";
   for (const p of lm) {
-    const [x, y] = pt(p);
+    const xy = pt(p);
+    if (!visible(xy)) continue;
     ctx.beginPath();
-    ctx.arc(x * canvas.width, y * canvas.height, 3.5, 0, Math.PI * 2);
+    ctx.arc(xy[0] * canvas.width, xy[1] * canvas.height, 3.5, 0, Math.PI * 2);
     ctx.fill();
   }
 }
@@ -154,21 +157,26 @@ function drawGhostSkeleton(canvas, tplLm, userLm, aspect) {
   const ctx = canvas.getContext("2d");
   const canvasAspect = canvas.width / canvas.height;
   // 以画面高度为 1，把归一化坐标换算成等比物理坐标，避免不同画幅拉伸骨架
-  const tp = (i) => {
-    const p = tplLm[i];
+  const raw = (lm, i) => {
+    const p = lm[i];
+    if (!p) return null;
     const x = Array.isArray(p) ? p[0] : p.x;
     const y = Array.isArray(p) ? p[1] : p.y;
-    return [x * aspect, y];
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0) return null;
+    return [x, y];
+  };
+  const tp = (i) => {
+    const p = raw(tplLm, i);
+    return p ? [p[0] * aspect, p[1]] : null;
   };
   const sp = (i) => {
-    const p = userLm[i];
-    const x = Array.isArray(p) ? p[0] : p.x;
-    const y = Array.isArray(p) ? p[1] : p.y;
-    return [x * canvasAspect, y];
+    const p = raw(userLm, i);
+    return p ? [p[0] * canvasAspect, p[1]] : null;
   };
-  const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+  const mid = (p, q) => (p && q) ? [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] : null;
   const tHip = mid(tp(23), tp(24)), tSh = mid(tp(11), tp(12));
   const sHip = mid(sp(23), sp(24)), sSh = mid(sp(11), sp(12));
+  if (!tHip || !tSh || !sHip || !sSh) return;
   const tLen = Math.hypot(tSh[0] - tHip[0], tSh[1] - tHip[1]);
   const sLen = Math.hypot(sSh[0] - sHip[0], sSh[1] - sHip[1]);
   if (tLen < 1e-4 || sLen < 1e-4) return;
@@ -184,7 +192,9 @@ function drawGhostSkeleton(canvas, tplLm, userLm, aspect) {
   ctx.lineCap = "round";
   ctx.setLineDash([8, 6]);
   for (const [a, b] of CONNECTIONS) {
-    const pa = toPx(tp(a)), pb = toPx(tp(b));
+    const ta = tp(a), tb = tp(b);
+    if (!ta || !tb) continue;
+    const pa = toPx(ta), pb = toPx(tb);
     ctx.beginPath();
     ctx.moveTo(pa[0], pa[1]);
     ctx.lineTo(pb[0], pb[1]);
@@ -255,6 +265,7 @@ document.querySelectorAll(".tabs button").forEach((btn) => {
 // ==================== ① 老师录示范 ====================
 let recordStream = null, recording = false, recordFrames = [], recordT0 = 0, recordLoopOn = false;
 let uploadMode = false, lastUploadTs = -1, lastCollectT = -1;
+let recordEpoch = 0;  // 切页或重新开始时作废未完成的倒计时
 
 /** 录制页检测主循环：画骨架；摄像头录制或上传视频时收集关键点帧。 */
 function recordLoop() {
@@ -299,10 +310,17 @@ function recordLoop() {
  * 同时把上传提取模式复位、暂停仍在播放的视频，避免留下半截状态。
  */
 function stopRecordLoop() {
-  if (!recordLoopOn) return;
-  recordLoopOn = false;
+  recordEpoch += 1;
   recording = false;
   uploadMode = false;
+  const cd = $("record-countdown");
+  if (cd) cd.hidden = true;
+  if (!recordLoopOn) {
+    $("btn-record-start").disabled = false;
+    $("btn-record-stop").disabled = true;
+    return;
+  }
+  recordLoopOn = false;
   const v = $("record-video");
   if (v && !v.paused) v.pause();
   $("btn-record-start").disabled = false;
@@ -326,11 +344,16 @@ $("btn-record-start").addEventListener("click", async () => {
   }
   if (!recordLoopOn) { recordLoopOn = true; recordLoop(); }
   // 3-2-1 倒计时后开始记录
+  const epoch = ++recordEpoch;
   const cd = $("record-countdown");
   cd.hidden = false;
   for (const n of [3, 2, 1]) {
     cd.textContent = n;
     await new Promise((r) => setTimeout(r, 1000));
+    if (epoch !== recordEpoch) {
+      cd.hidden = true;
+      return;
+    }
   }
   cd.hidden = true;
   recordFrames = [];
@@ -830,7 +853,7 @@ async function renderReport(rid) {
     ["技术与技巧", r.dims.technique],
     ["韵律", r.dims.rhythm],
     ["艺术表现力", r.dims.art],
-    ["综合表现力", r.dims.overall],
+    ["完成度", Math.round((r.completion || 0) * 1000) / 10],
   ];
   if (radarChart) radarChart.destroy();
   radarChart = new Chart($("radar"), {
@@ -981,9 +1004,9 @@ const H36M_CONNECTIONS = [
 // 连线 → 9 段骨骼下标：0 左上臂 1 左前臂 2 右上臂 3 右前臂
 // 4 左大腿 5 左小腿 6 右大腿 7 右小腿 8 躯干
 const H36M_LIMB_MAP = {
-  "8-11": 0, "11-12": 1, "8-14": 2, "14-15": 3,
-  "0-4": 4, "4-5": 5, "0-1": 6, "1-2": 7,
-  "0-7": 8, "7-8": 8, "8-9": 8,
+  "11-12": 0, "12-13": 1, "14-15": 2, "15-16": 3,
+  "4-5": 4, "5-6": 5, "1-2": 6, "2-3": 7,
+  "0-1": 8, "0-4": 8, "0-7": 8, "7-8": 8, "8-9": 8, "8-11": 8, "8-14": 8,
 };
 
 /** 查询 H36M 连线所属骨骼分段下标（头部返回 undefined）。 */
@@ -1084,6 +1107,23 @@ function drawCompareOverlay() {
   }
 }
 
+/** 把示范时间映射到 DTW 对齐后的学员时间；没有对齐表时退回同一时刻。 */
+function studentTimeForTeacher(teacherT) {
+  const align = cmpOverlay && Array.isArray(cmpOverlay.align) ? cmpOverlay.align : null;
+  if (!align || !align.length) return teacherT;
+  let lo = 0, hi = align.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (align[mid].teacher_t <= teacherT) lo = mid; else hi = mid - 1;
+  }
+  const cur = align[lo];
+  const next = align[Math.min(lo + 1, align.length - 1)];
+  if (next === cur || next.teacher_t <= cur.teacher_t) return cur.student_t;
+  const span = next.teacher_t - cur.teacher_t;
+  const w = Math.min(1, Math.max(0, (teacherT - cur.teacher_t) / span));
+  return cur.student_t + w * (next.student_t - cur.student_t);
+}
+
 /** 首次使用时初始化播放器元素与事件（只绑定一次）。 */
 function initCompare() {
   if (cmp) return cmp;
@@ -1092,7 +1132,7 @@ function initCompare() {
 
   $("cmp-play").addEventListener("click", async () => {
     if (t.paused) {
-      s.currentTime = t.currentTime;
+      s.currentTime = studentTimeForTeacher(t.currentTime);
       try {
         await t.play();
         await s.play();
@@ -1113,7 +1153,7 @@ function initCompare() {
     cmp.dragging = true;
     const pos = (Number(e.target.value) / 1000) * t.duration;
     t.currentTime = pos;
-    s.currentTime = pos;
+    s.currentTime = studentTimeForTeacher(pos);
     $("cmp-time").textContent = `${pos.toFixed(1)} / ${t.duration.toFixed(1)}s`;
   });
   $("cmp-seek").addEventListener("change", () => { cmp.dragging = false; });
@@ -1147,7 +1187,7 @@ function initCompare() {
     // 直接定位到偏差起始帧，避免回退 0.3s 落到上一条区间导致高亮错位
     const at = Math.max(0, pos);
     t.currentTime = at;
-    s.currentTime = at;
+    s.currentTime = studentTimeForTeacher(at);
     $("cmp-play").textContent = "暂停";
     t.play();
     s.play();
@@ -1207,8 +1247,9 @@ function cmpUpdate() {
 function cmpSyncLoop() {
   if (!cmp || cmp.t.paused) return;
   if (!cmp.dragging) {
-    if (Math.abs(cmp.s.currentTime - cmp.t.currentTime) > 0.12) {
-      cmp.s.currentTime = cmp.t.currentTime;
+    const target = studentTimeForTeacher(cmp.t.currentTime);
+    if (Math.abs(cmp.s.currentTime - target) > 0.12) {
+      cmp.s.currentTime = target;
     }
     cmpUpdate();
   }

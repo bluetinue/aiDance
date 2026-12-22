@@ -20,6 +20,8 @@ def dtw_alignment(a, b, band_ratio=0.25):
             path: (L, 2) 的对齐索引对列表 [(a_idx, b_idx), ...]。
     """
     n, m = len(a), len(b)
+    if n == 0 or m == 0:
+        return 0.0, []
     band = max(int(max(n, m) * band_ratio), abs(n - m) + 1, 5)
 
     # 逐对欧氏距离代价矩阵（demo 序列较短，直接 broadcasting 即可）
@@ -37,8 +39,10 @@ def dtw_alignment(a, b, band_ratio=0.25):
                 acc[i - 1, j], acc[i, j - 1], acc[i - 1, j - 1]
             )
 
-    # 窗口过窄导致不可达时，退化为整矩阵计算
+    # 窗口过窄导致不可达时，退化为整矩阵计算；已是全窗口仍不可达则返回空路径
     if np.isinf(acc[n, m]):
+        if band_ratio >= 1.0:
+            return float("inf"), []
         return dtw_alignment(a, b, band_ratio=1.0)
 
     # 回溯最优路径

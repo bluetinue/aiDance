@@ -97,7 +97,10 @@ def analyze_video(path, target_fps=30.0, max_seconds=90.0):
     t2 = time.time()
 
     # 2D：低置信度插值 + One-Euro 平滑，抑制单帧抖动
-    kp, valid = fill_low_confidence(kp, conf, thresh=0.3)
+    kp, valid, conf = fill_low_confidence(kp, conf, thresh=0.3)
+    valid_ratio = float(np.mean(valid)) if len(valid) else 0.0
+    if valid_ratio < 0.35:
+        raise ValueError("有效人体帧比例过低，请保证全身入镜、光线充足后重试")
     kp = one_euro(kp, fps=fps, min_cutoff=1.2, beta=0.01)
 
     t3 = time.time()
@@ -128,7 +131,7 @@ def analyze_video(path, target_fps=30.0, max_seconds=90.0):
         "duration": float(len(frames) / max(fps, 1e-6)),
         "source_duration": float(duration),
         "frame_count": int(len(frames)),
-        "valid_ratio": float(np.mean(valid)) if len(valid) else 0.0,
+        "valid_ratio": valid_ratio,
         "timing": {
             "pose2d": round(t2 - t1, 2),
             "lifting": round(t4 - t3, 2),

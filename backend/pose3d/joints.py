@@ -63,10 +63,11 @@ def compute_angles(pose3d):
     )
     twist = np.arccos(np.clip(cos_tw, -1.0, 1.0))
 
-    # 躯干侧倾：骨盆→胸腔向量与竖直轴的夹角
+    # 躯干侧倾：骨盆→胸腔向量与竖直轴的夹角。
+    # MotionBERT / H36M 相机坐标 Y 轴向下，站立时胸腔 Y 小于骨盆，竖直向上取 -Y。
     torso = pose[:, THORAX] - pose[:, ROOT]
     up = np.zeros_like(torso)
-    up[:, 1] = 1.0
+    up[:, 1] = -1.0
     cos_lean = np.sum(torso * up, axis=-1) / (
         np.linalg.norm(torso, axis=-1) + 1e-9
     )

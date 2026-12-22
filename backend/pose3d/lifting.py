@@ -109,8 +109,9 @@ def normalize_body_scale(seq, target=0.25):
         (T, 17, 3) 以髋中心为锚点、按比例缩放后的序列。
     """
     arr = np.asarray(seq, dtype=np.float32).copy()
-    root = (arr[:, 8, :2] + arr[:, 11, :2]) / 2.0
-    thorax = (arr[:, 14, :2] + arr[:, 15, :2]) / 2.0
+    # H36M-17：0 骨盆，1/4 右/左髋，8 胸腔，11/14 左/右肩
+    root = (arr[:, 1, :2] + arr[:, 4, :2]) / 2.0
+    thorax = (arr[:, 11, :2] + arr[:, 14, :2]) / 2.0
     torso = np.linalg.norm(thorax - root, axis=1)
     valid = torso[torso > 1e-4]
     if len(valid) == 0:

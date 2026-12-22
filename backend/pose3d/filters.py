@@ -49,6 +49,9 @@ def one_euro(data, fps=30.0, min_cutoff=1.0, beta=0.007, d_cutoff=1.0):
     out[0] = arr[0]
     d_lp = _LowPass()
     x_lp = _LowPass()
+    # 用第 1 帧初始化低通状态，避免第 2 帧直接吃进未平滑观测值
+    x_lp(arr[0], 1.0)
+    d_lp(np.zeros_like(arr[0]), 1.0)
     te = 1.0 / max(fps, 1e-6)
     prev = arr[0]
     for i in range(1, len(arr)):
@@ -67,7 +70,9 @@ def _alpha(dt, cutoff):
 
 
 def fill_low_confidence(points, conf, thresh=0.3):
-    """把低置信度帧（遮挡、出画）用相邻帧线性插值补齐。
+    """把低置信度关节用相邻有效帧线性插值补齐。
+
+    按关节独立判断，避免一只手腕被挡住就把整帧骨架都丢掉。
 
     Args:
         points: (T, J, D) 关键点序列。
@@ -75,23 +80,29 @@ def fill_low_confidence(points, conf, thresh=0.3):
         thresh: 低于该置信度视为无效。
 
     Returns:
-        (补齐后的 (T, J, D), 有效帧掩码 (T,))。
+        (补齐后的 (T, J, D), 有效帧掩码 (T,), 补齐后的置信度)。
+        有效帧：该帧平均置信度不低于阈值。
     """
     pts = np.asarray(points, dtype=np.float64).copy()
-    cf = np.asarray(conf, dtype=np.float64)
-    if cf.ndim == 2:
-        valid = cf.min(axis=1) >= thresh
+    cf = np.asarray(conf, dtype=np.float64).copy()
+    if cf.ndim == 1:
+        cf = cf[:, None]
+        squeeze_conf = True
     else:
-        valid = cf >= thresh
-    if valid.all() or not valid.any():
-        return pts, valid
-
+        squeeze_conf = False
+    valid = cf.mean(axis=1) >= thresh
     idx = np.arange(len(pts))
-    good = idx[valid]
-    for j in range(pts.shape[1]):
+    joints = pts.shape[1]
+    for j in range(joints):
+        good = idx[cf[:, j] >= thresh]
+        if len(good) == 0 or len(good) == len(pts):
+            continue
         for d in range(pts.shape[2]):
             pts[:, j, d] = np.interp(idx, good, pts[good, j, d])
-    return pts, valid
+        cf[:, j] = np.maximum(cf[:, j], thresh)
+    if squeeze_conf:
+        cf = cf[:, 0]
+    return pts, valid, cf
 
 
 def moving_average(data, window=5):

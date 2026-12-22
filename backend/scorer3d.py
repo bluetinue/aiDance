@@ -190,6 +190,16 @@ def evaluate_3d(user, teacher, engine=None):
         }
 
     dist, path = align_sequences(u_pose, t_pose)
+    if not path:
+        return {
+            "total": 0.0, "grade": "需努力",
+            "dims": {"technique": 0.0, "rhythm": 0.0, "art": 0.0, "overall": 0.0},
+            "completion": 0.0, "dtw_distance": 0.0,
+            "suggestions": ["动作序列无法对齐，请重新完整跳一遍"],
+            "corrections": [], "joint_errors": {},
+            "user_frames": len(u_angles), "teacher_frames": len(t_angles),
+            "engine": engine or {},
+        }
     ui = np.array([p[0] for p in path])
     ti = np.array([p[1] for p in path])
 
@@ -256,7 +266,7 @@ def evaluate_3d(user, teacher, engine=None):
             "technique": round(float(technique), 1),
             "rhythm": round(float(rhythm), 1),
             "art": round(float(art), 1),
-            "overall": round(float(total), 1),
+            "overall": round(100.0 * completion, 1),
         },
         "part_scores": {k: round(v, 1) for k, v in part_scores.items()},
         "completion": round(completion, 3),
@@ -330,7 +340,9 @@ def build_overlay(user, teacher):
         teacher: pose3d.pipeline.analyze_video 的示范结果。
 
     Returns:
-        dict 或 None：{"fps", "frames": [{t, kp, ghost, levels}, ...]}。
+        dict 或 None：{"fps", "frames": [{t, kp, ghost, levels}, ...],
+        "align": [{teacher_t, student_t}, ...]}。
+        align 把示范时间映射到 DTW 对齐后的学员时间，供报告页同步回放。
         缺少 2D 关键点或有效帧不足时返回 None。
     """
     if "kp2d" not in user or "kp2d" not in teacher:
@@ -341,6 +353,8 @@ def build_overlay(user, teacher):
         return None
 
     _, path = align_sequences(user["pose3d"], teacher["pose3d"])
+    if not path:
+        return None
     ui = np.array([p[0] for p in path])
     ti = np.array([p[1] for p in path])
     err_deg = np.degrees(np.abs(u_angles[ui] - t_angles[ti]))
@@ -367,4 +381,16 @@ def build_overlay(user, teacher):
             frame["ghost"] = np.round(ghost, 4).tolist()
         frames.append(frame)
 
-    return {"fps": float(user.get("fps") or 0.0), "frames": frames}
+    align = []
+    seen_teacher = set()
+    for step, t_idx in enumerate(ti):
+        j = int(t_idx)
+        if j in seen_teacher:
+            continue
+        seen_teacher.add(j)
+        align.append({
+            "teacher_t": round(float(teacher["times"][j]), 3),
+            "student_t": round(float(user["times"][int(ui[step])]), 3),
+        })
+
+    return {"fps": float(user.get("fps") or 0.0), "frames": frames, "align": align}

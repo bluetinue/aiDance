@@ -129,14 +129,23 @@ def realtime_match(user_lm, tpl_feats, center_idx, search=6, aspect=None):
     return sim, angle_err, best_idx, limb_cos
 
 
-def rhythm_score(user_norms, teacher_norms):
+def _sequence_duration(times, frame_count):
+    """用时间戳估算序列时长；没有时间戳时退回帧数。"""
+    if times is not None and len(times) >= 2:
+        return max(float(times[-1]) - float(times[0]), 1e-6)
+    return float(max(frame_count, 1))
+
+
+def rhythm_score(user_norms, teacher_norms, unfinished=False):
     """韵律分：学员与示范「动作能量」序列的归一化互相关峰值。
 
-    节奏一致时，两条能量曲线在某一相位差下高度重合。
+    双方都跳完时把两条曲线拉到同一长度，容忍快慢差异。
+    学员明显提前结束时只比较重叠前缀，避免短序列被拉长后节拍错位。
 
     Args:
         user_norms: (T1, 33, 3) 学员归一化序列。
         teacher_norms: (T2, 33, 3) 示范归一化序列。
+        unfinished: 学员时长明显短于示范时为 True。
 
     Returns:
         0~100 韵律分。
@@ -146,7 +155,17 @@ def rhythm_score(user_norms, teacher_norms):
         return 60.0
     ue = (ue - ue.mean()) / (ue.std() + 1e-9)
     te = (te - te.mean()) / (te.std() + 1e-9)
-    # 重采样到同长度后做互相关
+    if unfinished:
+        L = min(len(ue), len(te))
+        uu = np.interp(np.linspace(0, len(ue) - 1, L), np.arange(len(ue)), ue)
+        tt = te[:L] if len(te) >= L else np.interp(
+            np.linspace(0, len(te) - 1, L), np.arange(len(te)), te
+        )
+        if np.std(uu) < 1e-8 or np.std(tt) < 1e-8:
+            return 60.0
+        corr = float(np.corrcoef(uu, tt)[0, 1])
+        return float(np.clip((corr + 1.0) / 2.0, 0.0, 1.0) * 100.0)
+
     L = max(len(ue), len(te))
     uu = np.interp(np.linspace(0, len(ue) - 1, L), np.arange(len(ue)), ue)
     tt = np.interp(np.linspace(0, len(te) - 1, L), np.arange(len(te)), te)
@@ -216,7 +235,10 @@ def build_suggestions(angle_errs, rhythm, completion):
     return suggestions
 
 
-def evaluate_sequence(user_frames, teacher_frames, user_aspect=None, teacher_aspect=None):
+def evaluate_sequence(
+    user_frames, teacher_frames, user_aspect=None, teacher_aspect=None,
+    user_times=None, teacher_times=None,
+):
     """完整序列评估：DTW 对齐后生成四维评分报告。
 
     Args:
@@ -224,6 +246,8 @@ def evaluate_sequence(user_frames, teacher_frames, user_aspect=None, teacher_asp
         teacher_frames: [(33, 4), ...] 示范关键点序列。
         user_aspect: 学员画面宽高比。
         teacher_aspect: 示范画面宽高比。
+        user_times: 学员每帧时间戳（秒）；有则用时长比计算完成度。
+        teacher_times: 示范每帧时间戳（秒）。
 
     Returns:
         报告 dict（总分、等级、四维分、建议等）。
@@ -241,6 +265,14 @@ def evaluate_sequence(user_frames, teacher_frames, user_aspect=None, teacher_asp
     u_feats = template_features(user_frames, user_aspect)
     t_feats = template_features(teacher_frames, teacher_aspect)
     dist, path = dtw_alignment(u_feats["vecs"], t_feats["vecs"])
+    if not path:
+        return {
+            "total": 0.0, "grade": "需努力",
+            "dims": {"technique": 0.0, "rhythm": 0.0, "art": 0.0, "overall": 0.0},
+            "completion": 0.0, "dtw_distance": 0.0,
+            "suggestions": ["动作序列无法对齐，请重新完整跳一遍"],
+            "user_frames": len(user_frames), "teacher_frames": len(teacher_frames),
+        }
 
     # 2) 技术分：对齐帧上的肢体余弦 + 关节角误差
     sims, angle_errs = [], []
@@ -254,9 +286,13 @@ def evaluate_sequence(user_frames, teacher_frames, user_aspect=None, teacher_asp
     technique = 100.0 * (0.6 * float(sims.mean()) + 0.4 * angle_score)
 
     # 3) 韵律 / 艺术 / 完成度
-    rhythm = rhythm_score(u_feats["norms"], t_feats["norms"])
+    user_dur = _sequence_duration(user_times, len(user_frames))
+    teacher_dur = _sequence_duration(teacher_times, len(teacher_frames))
+    completion = min(1.0, user_dur / teacher_dur)
+    rhythm = rhythm_score(
+        u_feats["norms"], t_feats["norms"], unfinished=completion < 0.85,
+    )
     art = art_score(u_feats["norms"], t_feats["norms"])
-    completion = min(1.0, len(user_frames) / len(teacher_frames))
 
     # 4) 综合加权
     total = (
@@ -273,7 +309,7 @@ def evaluate_sequence(user_frames, teacher_frames, user_aspect=None, teacher_asp
             "technique": round(technique, 1),
             "rhythm": round(rhythm, 1),
             "art": round(art, 1),
-            "overall": round(total, 1),
+            "overall": round(100.0 * completion, 1),
         },
         "completion": round(completion, 3),
         "dtw_distance": round(dist, 3),

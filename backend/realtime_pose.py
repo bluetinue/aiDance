@@ -35,7 +35,7 @@ COCO_TO_MP = {
 
 _ENGINE = None
 _LOCK = threading.Lock()
-_VIDEO_LOCK = threading.Lock()
+_VIDEO_LOCK = threading.RLock()
 
 
 def _engine():
@@ -110,7 +110,9 @@ def detect_landmarks(img, stream=False):
     h, w = img.shape[:2]
     engine = _engine()
     if stream:
-        kp, conf = engine.extract_stream(img)
+        # 与离线视频共用同一套检测框；RLock 允许 begin_video 持锁期间重入
+        with _VIDEO_LOCK:
+            kp, conf = engine.extract_stream(img)
     else:
         kps, confs = engine.extract([img])
         if kps is None or len(kps) == 0 or confs is None:

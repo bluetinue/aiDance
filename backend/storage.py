@@ -10,6 +10,13 @@ TEMPLATE_DIR = os.path.join(BASE_DIR, "templates")
 REPORT_DIR = os.path.join(BASE_DIR, "reports")
 VIDEO_DIR = os.path.join(BASE_DIR, "videos")
 OVERLAY_DIR = os.path.join(BASE_DIR, "overlays")
+_ID_OK = set("0123456789abcdef")
+
+
+def _safe_id(value):
+    """校验模板/报告 ID，只接受短十六进制串，避免路径穿越。"""
+    text = str(value or "")
+    return 8 <= len(text) <= 32 and all(ch in _ID_OK for ch in text)
 
 
 def _ensure_dirs():
@@ -64,6 +71,8 @@ def list_templates():
 
 def load_template(tid):
     """按 ID 加载完整示范模板，不存在返回 None。"""
+    if not _safe_id(tid):
+        return None
     path = os.path.join(TEMPLATE_DIR, f"{tid}.json")
     if not os.path.exists(path):
         return None
@@ -73,6 +82,8 @@ def load_template(tid):
 
 def delete_template(tid):
     """按 ID 删除示范模板，返回是否删除成功。"""
+    if not _safe_id(tid):
+        return False
     path = os.path.join(TEMPLATE_DIR, f"{tid}.json")
     if os.path.exists(path):
         os.remove(path)
@@ -120,6 +131,8 @@ def list_reports():
 
 def load_report(rid):
     """按 ID 加载完整报告，不存在返回 None。"""
+    if not _safe_id(rid):
+        return None
     path = os.path.join(REPORT_DIR, f"{rid}.json")
     if not os.path.exists(path):
         return None
@@ -129,6 +142,8 @@ def load_report(rid):
 
 def update_report(rid, result):
     """更新已存在报告的评分结果（用于补充视频地址等字段）。"""
+    if not _safe_id(rid):
+        return False
     path = os.path.join(REPORT_DIR, f"{rid}.json")
     if not os.path.exists(path):
         return False
@@ -151,6 +166,8 @@ def save_report_videos(rid, teacher_src, student_src, max_bytes=300 * 1024 * 102
     Returns:
         {"teacher": "/media/...", "student": "/media/..."}，缺失的一侧不出现。
     """
+    if not _safe_id(rid):
+        return {}
     dest_dir = os.path.join(VIDEO_DIR, rid)
     os.makedirs(dest_dir, exist_ok=True)
     urls = {}
@@ -177,7 +194,7 @@ def save_overlay(rid, overlay):
         是否保存成功。
     """
     _ensure_dirs()
-    if not overlay:
+    if not overlay or not _safe_id(rid):
         return False
     _dump(os.path.join(OVERLAY_DIR, f"{rid}.json"), overlay)
     return True
@@ -185,6 +202,8 @@ def save_overlay(rid, overlay):
 
 def load_overlay(rid):
     """按报告 ID 读取骨架叠加数据，不存在返回 None。"""
+    if not _safe_id(rid):
+        return None
     path = os.path.join(OVERLAY_DIR, f"{rid}.json")
     if not os.path.exists(path):
         return None

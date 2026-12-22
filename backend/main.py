@@ -96,6 +96,7 @@ def remove_template(tid: str):
     """删除示范模板。"""
     if not storage.delete_template(tid):
         raise HTTPException(404, "模板不存在")
+    _TPL_BUNDLE_CACHE.pop(tid, None)
     return {"ok": True}
 
 
@@ -300,7 +301,11 @@ def seed_demo():
     student_frames = _synth_student(teacher_frames, fps)
     t_arrays = [landmarks_to_array(f["landmarks"]) for f in teacher_frames]
     u_arrays = [landmarks_to_array(f["landmarks"]) for f in student_frames]
-    result = scorer.evaluate_sequence(u_arrays, t_arrays)
+    result = scorer.evaluate_sequence(
+        u_arrays, t_arrays,
+        user_times=[f["t"] for f in student_frames],
+        teacher_times=[f["t"] for f in teacher_frames],
+    )
     rid = storage.save_report(tid, "演示示范 · 手臂波浪组合", result)
     return {"template_id": tid, "report_id": rid, "result": result}
 
@@ -320,7 +325,11 @@ async def practice_ws(ws: WebSocket):
     state = {"template": None, "tpl_feats": None, "tpl_times": None, "t0": None}
     try:
         while True:
-            msg = json.loads(await ws.receive_text())
+            try:
+                msg = json.loads(await ws.receive_text())
+            except json.JSONDecodeError:
+                await ws.send_text(json.dumps({"type": "error", "message": "消息格式无效"}))
+                continue
             mtype = msg.get("type")
 
             if mtype == "start":
@@ -352,7 +361,10 @@ async def practice_ws(ws: WebSocket):
                     continue
                 elapsed = float(msg.get("t", time.time() - state["t0"]))
                 # 按时间戳定位示范进度，小窗口匹配容忍抢拍/慢拍
-                center = bisect.bisect_left(state["tpl_times"], elapsed)
+                center = min(
+                    bisect.bisect_left(state["tpl_times"], elapsed),
+                    max(len(state["tpl_times"]) - 1, 0),
+                )
                 sim, angle_err, matched, limb_cos = scorer.realtime_match(
                     lm, state["tpl_feats"], center, search=6,
                     aspect=state.get("user_aspect"),
@@ -379,15 +391,19 @@ async def practice_ws(ws: WebSocket):
                 if not state.get("template"):
                     continue
                 u_arrays = []
+                u_times = []
                 for f in msg.get("frames", []):
                     try:
                         u_arrays.append(landmarks_to_array(f["landmarks"]))
-                    except ValueError:
+                        u_times.append(float(f.get("t", 0.0)))
+                    except (ValueError, TypeError):
                         continue
                 result = scorer.evaluate_sequence(
                     u_arrays, state["tpl_arrays"],
                     user_aspect=state.get("user_aspect"),
                     teacher_aspect=state.get("tpl_aspect"),
+                    user_times=u_times,
+                    teacher_times=state.get("tpl_times"),
                 )
                 rid = storage.save_report(
                     state["template"]["id"], state["template"]["name"], result
@@ -450,7 +466,8 @@ def practice_start(body: PracticeStartIn):
     if not bundle:
         raise HTTPException(404, "模板不存在")
     if len(_PRACTICE_SESSIONS) > 32:
-        _PRACTICE_SESSIONS.pop(next(iter(_PRACTICE_SESSIONS)))
+        oldest = min(_PRACTICE_SESSIONS, key=lambda sid: _PRACTICE_SESSIONS[sid].get("t0", 0.0))
+        _PRACTICE_SESSIONS.pop(oldest, None)
     sid = uuid.uuid4().hex[:12]
     from realtime_pose import LandmarkSmoother
 
@@ -474,7 +491,7 @@ def practice_start(body: PracticeStartIn):
 async def practice_frame(
     session_id: str = Form(...),
     file: UploadFile = File(...),
-    t: float = Form(0.0),
+    t: float | None = Form(None),
 ):
     """接收小程序上传的一帧画面，服务端出点后做实时比对。
 
@@ -508,7 +525,7 @@ async def practice_frame(
         lm = await run_in_threadpool(smoother.update, lm)
 
     bundle = sess["bundle"]
-    elapsed = max(0.0, float(t) if t else time.time() - sess["t0"])
+    elapsed = max(0.0, float(t) if t is not None else time.time() - sess["t0"])
     center = min(bisect.bisect_left(bundle["times"], elapsed), len(bundle["times"]) - 1)
     sim, angle_err, matched, limb_cos = scorer.realtime_match(
         lm, bundle["feats"], center, search=8, aspect=aspect,

@@ -207,11 +207,15 @@ class MotionBertLifter:
 
 def engine_status():
     """返回当前可用模型与设备信息，供健康检查接口使用。"""
-    import onnxruntime as ort
+    try:
+        import onnxruntime as ort
+        providers = ort.get_available_providers()
+    except ImportError:
+        providers = []
 
     return {
         "device": _device(),
-        "providers": ort.get_available_providers(),
+        "providers": providers,
         "motionbert": os.path.exists(MOTIONBERT_PATH),
         "rtmpose": "rtmlib（首次运行自动下载）",
     }
